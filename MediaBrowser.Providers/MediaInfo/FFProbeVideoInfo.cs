@@ -233,10 +233,7 @@ namespace MediaBrowser.Providers.MediaInfo
             // Download and insert external streams before the streams from the file to preserve stream IDs on remote videos
             await AddExternalSubtitlesAsync(video, mediaStreams, options, cancellationToken).ConfigureAwait(false);
 
-            for (var i = 0; i < mediaStreams.Count; i++)
-            {
-                mediaStreams[i].Index = i;
-            }
+            AssignStreamIndexes(mediaStreams);
 
             var libraryOptions = _libraryManager.GetLibraryOptions(video);
 
@@ -525,6 +522,17 @@ namespace MediaBrowser.Providers.MediaInfo
                 }
 
                 _libraryManager.UpdatePeople(video, people);
+            }
+        }
+
+        /// <summary>
+        /// Extracted to allow testing stream indexes
+        /// </summary>
+        internal static void AssignStreamIndexes(List<MediaStream> mediaStreams)
+        {
+            for (var i = 0; i < mediaStreams.Count; i++)
+            {
+                mediaStreams[i].Index = i;
             }
         }
 
