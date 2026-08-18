@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using AutoFixture;
 using AutoFixture.AutoMoq;
 using MediaBrowser.Controller.Configuration;
@@ -122,6 +124,119 @@ public class FFProbeVideoInfoTests
         Assert.Null(video.ProductionYear);
         Assert.Null(video.PremiereDate);
     }
+
+    [Fact]
+    public void AssignStreamIndexes_SubtitleDownloaded_LeavesEveryOtherStreamWhereItWas()
+    {
+        const string dutch = "/media/movie.nl.srt";
+
+        var before = MediaStreamContainer();
+        before.InsertRange(0, [
+            External(
+                "Dutch",
+                dutch)
+        ]);
+        FFProbeVideoInfo.AssignStreamIndexes(before);
+
+        var after = MediaStreamContainer();
+        after.InsertRange(0, [
+            External(
+                "Dutch new",
+                "/media/movie-new.nl.srt"),
+            External(
+                "Dutch",
+                dutch)
+        ]);
+        FFProbeVideoInfo.AssignStreamIndexes(after);
+
+        AssertNothingMoved(before, after);
+    }
+
+    [Fact]
+    public void AssignStreamIndexes_SubtitleRemoved_LeavesEveryOtherStreamWhereItWas()
+    {
+        const string dutch = "/media/movie.nl.srt";
+        const string english = "/media/movie-eng.en.srt";
+
+        var before = MediaStreamContainer();
+        before.InsertRange(0, [
+            External(
+                "Dutch",
+                dutch),
+            External(
+                "English extra",
+                english)
+        ]);
+        FFProbeVideoInfo.AssignStreamIndexes(before);
+
+        var after = MediaStreamContainer();
+        after.InsertRange(0, [
+            External(
+                "English extra",
+                english)
+        ]);
+        FFProbeVideoInfo.AssignStreamIndexes(after);
+
+        AssertNothingMoved(before, after);
+    }
+
+    // The index is the only key on a stream, so one that was already there shoudn't move.
+    private static void AssertNothingMoved(List<MediaStream> before, List<MediaStream> after)
+    {
+        var moved = after.Any(mediaStream => before.Any(previous => previous.Title == mediaStream.Title && previous.Index != mediaStream.Index));
+
+        Assert.False(moved, $"\n\nbefore\n{Render(before)}\n\nafter\n{Render(after)}\n");
+    }
+
+    private static string Render(List<MediaStream> streams)
+        => string.Join(
+            "\n",
+            streams.OrderBy(mediaStream => mediaStream.Index)
+                .Select(mediaStream =>
+                {
+                    var external = mediaStream.IsExternal ? " (external)" : string.Empty;
+
+                    return $"{mediaStream.Index,-5} {mediaStream.Title}{external}";
+                }));
+
+    private static MediaStream External(string title, string path, int index = -1)
+        => new()
+        {
+            Index = index,
+            Type = MediaStreamType.Subtitle,
+            IsExternal = true,
+            Path = path,
+            Title = title
+        };
+
+    // The streams ffprobe reports. The tests put the external ones in front, the way Fetch does incorrectly
+    private static List<MediaStream> MediaStreamContainer() =>
+    [
+        new()
+        {
+            Index = 0,
+            Type = MediaStreamType.Video,
+            Title = "video"
+        },
+        new()
+        {
+            Index = 1,
+            Type = MediaStreamType.Audio,
+            Title = "audio"
+        },
+        new()
+        {
+            Index = 2,
+            Type = MediaStreamType.Subtitle,
+            Title = "English"
+        },
+        new()
+        {
+            Index = 3,
+            Type = MediaStreamType.Subtitle,
+            Title = "English SDH"
+        }
+    ];
 
     private static MediaBrowser.Model.MediaInfo.MediaInfo CreateMediaInfoWithDates()
         => new()
